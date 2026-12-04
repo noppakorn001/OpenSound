@@ -62,6 +62,18 @@ The newest interface may be on `main` before it reaches a release. To use it now
 
 Audio still plays through macOS as usual. OpenSound only uses the headphones' separate control channel, so it cannot change the Bluetooth audio codec. macOS uses AAC or SBC, not LDAC.
 
+## How it works
+
+```mermaid
+flowchart LR
+    ui["SwiftUI window<br/>and Menu Bar panel"] <--> model["HeadphoneModel"]
+    model <--> bridge["WFBridge<br/>worker thread"]
+    bridge <--> transport["WFTransport<br/>IOBluetooth RFCOMM"]
+    transport <-- "Sony control channel" --> hp["Headphones"]
+```
+
+The app sends small commands over the headphones' Bluetooth control channel, then reads each value back to confirm it changed. All Bluetooth work runs on one background thread, one request at a time, so the window never blocks. [How OpenSound works](docs/ARCHITECTURE.md) has diagrams of connecting, changing a setting, automatic reconnect and the frame format.
+
 ## Build from source
 
 Requires an Apple Silicon Mac with macOS 14 or later and Xcode.
@@ -95,7 +107,7 @@ To build without the Sony product images, run `OPENSOUND_DEVICE_IMAGES=none bash
 | `Sources/Native` | IOBluetooth transport and the Objective-C++ bridge |
 | `Sources/Core` | C++ framing and Sony protocol parsing |
 | `tests`, `scripts` | Offline tests, build, packaging and privacy checks |
-| `docs` | Interface guide, device support, protocol notes and audits |
+| `docs` | [Architecture](docs/ARCHITECTURE.md), [interface guide](docs/INTERFACE.md), device support, protocol notes and audits |
 
 ## Contributing
 

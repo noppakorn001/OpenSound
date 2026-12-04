@@ -8,6 +8,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          # Check the pushed PR commit, not GitHub's synthetic merge commit,
+          # whose author identity is not part of the contribution.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - name: Public source and history privacy guard
