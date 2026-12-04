@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Redesign the main window with native macOS controls that follow the system appearance and accent color, keeping the portrait size.
+- Merge the Status and System tabs into one Settings tab, place battery levels beside a smaller product picture and replace the vertical EQ sliders with labelled horizontal rows.
+- Show only the connection controls while disconnected, with connect progress, the failure reason and a Bluetooth Settings shortcut.
+- Replace the Menu Bar menu with a panel that shows live progress, errors, battery, noise control, EQ preset and per-device Connect buttons; the Menu Bar icon reflects the connection.
+- Show "Looking for paired headphones" while devices are still being listed instead of reporting that none are paired.
+- Stop decoding the 1254-pixel logo on every render, reducing idle memory by about 12 MB; builds bundle a 96-pixel copy.
+
 ## 0.4.2
 
 - Poll only battery, ambient and EQ every 5 seconds without marking the interface busy; settings are re-read on demand.

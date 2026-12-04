@@ -26,7 +26,8 @@ xcrun swiftc -parse-as-library -O -swift-version 5 -module-cache-path "$task_mod
   -o "$task_app/Contents/MacOS/OpenSound"
 [[ -f Resources/Icon/OpenSound.icns ]] || bash scripts/build-icon.sh
 cp Resources/Icon/OpenSound.icns "$task_app/Contents/Resources/OpenSound.icns"
-cp Resources/Icon/OpenSound.png "$task_app/Contents/Resources/OpenSound.png"
+# The UI only shows the logo at 24pt; a 96px copy avoids decoding a 1254px bitmap (~6 MB) at runtime.
+sips -z 96 96 Resources/Icon/OpenSound.png --out "$task_app/Contents/Resources/OpenSound.png" >/dev/null
 mkdir -p "$task_app/Contents/Resources/Devices"
 # Clear stale renders when switching an existing build to image-free mode.
 rm -f "$task_app/Contents/Resources/Devices/"*.png

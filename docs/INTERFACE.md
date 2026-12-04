@@ -1,41 +1,52 @@
 # Interface guide
 
-The app uses an English portrait window. The cow is the application logo; the large hero image is the connected headphone model's product render, with a generic symbol only when a matching image is unavailable.
+OpenSound has a portrait main window and a Menu Bar panel. Both follow the Mac's light or dark appearance and accent color. The large picture is the connected model's product render; a generic headphone symbol is shown when no matching render exists.
+
+## Before connecting
+
+While no headphones are connected, the window shows only what is needed to connect: the paired Sony device (with a picker when several are paired), a **Connect** button with progress, and the **Automatically reconnect** switch. If connecting fails, the reason appears under the button, for example when the earbuds are still in their case. If no Sony headphones are paired, the window links to Bluetooth settings.
+
+The **⋯** menu in the top-right corner refreshes the device list or opens Bluetooth settings.
 
 ## Sound
 
 ![Sound tab](images/sound.png)
 
-The top row shows separate left/right/case battery readings for earbuds, or a single battery for supported headphones. Missing readings display Unavailable. Sound controls include ANC, Ambient and Off, supported ambient level / voice focus, advertised EQ presets, five editable bands and Clear Bass when compatible. Manual EQ edits are sent only after Apply EQ. A successful operation means a device readback matched the requested value.
+The top of the window shows battery levels beside the product picture: left, right and case for earbuds, or one level for headphones. A bolt marks charging, and levels at or below 20% turn orange. A case level may be missing while the case is closed.
 
-## System
+- **Ambient Sound Control:** Noise Cancelling, Ambient Sound or Off. In Ambient Sound, set the level and Focus on Voice.
+- **Equalizer:** choose an advertised preset. On compatible models, adjust the five bands and Clear Bass, then click **Apply EQ**. Edits are not sent until you apply them; **Cancel** restores the device values.
 
-![System overview](images/system.png)
+A change is reported as successful only after the headphones read back the requested value.
 
-Automatically Reconnect resumes a control connection after a loss or Mac wake. The app remembers the selected device locally, retries with backoff, respects manual Disconnect and never sends old ANC/EQ values on reconnect.
+## Settings
 
-Additional sections appear according to capabilities: Audio, Connections, Controls, Device, Playback, Power and System. Paired-device names are hidden until Show device names is expanded. Some settings can be temporarily unavailable because of audio/call state or a device restriction.
+![Settings tab](images/settings.png)
+
+**Connection** shows the device, the **Automatically reconnect** switch, **Refresh Status** and **Disconnect**. Automatic reconnect retries after 2, 5, 10, 20, 30 and then every 60 seconds, pauses while the Mac sleeps, and stops after a manual Disconnect until you connect again. It never resends old noise or EQ settings.
+
+Further sections appear according to the device's capabilities, such as Audio, Connections, Playback, Power and System. Paired-device names stay hidden until **Show device names** is expanded. Some settings can be temporarily unavailable because of audio or call state.
 
 ### Button and touch controls
 
-![Paired touch editor](images/touch-controls.png)
+Choose the left and right actions, then click **Apply**. OpenSound sends both sides as one change, reads both back, and restores the previous pair if the headphones reject the combination. **Cancel** discards pending edits.
 
-Select left and right actions, then choose **Apply touch controls**. Picker edits remain pending until Apply. The backend sends one complete list, reads both sides back and reports success only for an exact match. Cancel discards pending edits. Availability is read for each key; rejected combinations restore the previous pair when the session is still available.
-
-On the tested WF-1000XM4 firmware 2.3.1 with System voice assistant selected, moving the only Playback assignment to another action was rejected. To use Ambient, Volume or No function on the right, set **Left: Playback control** and choose the right action, then Apply. The inverse combinations also passed. Other configurations may differ; no voice-assistant setting is changed automatically.
-
-![Device controls](images/system-controls.png)
-
-The older overview screenshot shows advertised controls, not a guarantee that every write works. The paired touch editor above is new in 0.4.1. Multipoint and other limits are documented in [feature coverage](FEATURE_COVERAGE.md).
-
-## Status
-
-![Status tab](images/status.png)
-
-Status shows the model, control connection and battery explanation, with a manual refresh action. Closing the window keeps OpenSound running.
+On the tested WF-1000XM4 (firmware 2.3.1) with the system voice assistant selected, one side must keep **Playback control**. For example, set **Left: Playback control** to use Ambient, Volume or No function on the right. Other models and configurations may differ.
 
 ## Menu Bar
 
-Click the headphone icon in the macOS Menu Bar for current battery, connect/disconnect, ANC modes, EQ presets, Automatically Reconnect, Show OpenSound and Quit OpenSound. The app's Controls menu uses the same commands. Quit releases the Bluetooth control session. Closing the window alone does not quit. No login item is installed automatically.
+![Menu Bar panel](images/menu-bar.png)
 
-Screenshots were captured from the native app on 2026-10-14. Pairing names and device addresses are absent from these images. The app icon was supplied by the project owner; device render provenance is in [the asset notice](../Resources/Devices/NOTICE.md).
+Click the headphone icon in the Menu Bar. The icon is filled while connected. The panel shows:
+
+- battery levels and a refresh button
+- noise control buttons, the ambient level and Focus on Voice
+- the EQ preset
+- when disconnected, each paired device with its own **Connect** button and any connection error
+- **Automatically reconnect**, **Open OpenSound**, **Disconnect** and the power button, which quits OpenSound
+
+Closing the main window keeps OpenSound running in the Menu Bar. Quitting releases the Bluetooth control session. No login item is installed.
+
+The app's **Controls** menu in the macOS menu bar offers the same quick actions.
+
+Screenshots were captured from the native app connected to a WF-1000XM4 in dark appearance on 2026-12-04. They contain no Bluetooth addresses or paired-device names. The app icon was supplied by the project owner; device render provenance is in [the asset notice](../Resources/Devices/NOTICE.md).
