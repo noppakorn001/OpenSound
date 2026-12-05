@@ -9,3 +9,5 @@ xcrun clang++ -std=c++17 -ISources/Core -fsanitize=address,undefined -fno-omit-f
 build/protocol-tests
 xcrun swiftc -module-cache-path "$task_module_cache" Sources/App/ReconnectPolicy.swift tests/ReconnectPolicyTests.swift -o build/reconnect-tests
 build/reconnect-tests
+xcrun swiftc -module-cache-path "$task_module_cache" Sources/App/BatteryAlerts.swift tests/BatteryAlertTests.swift -o build/battery-alert-tests
+build/battery-alert-tests

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UserNotifications
 
 struct PairedHeadphones: Identifiable {
     let id: String
@@ -61,10 +62,12 @@ final class HeadphoneModel: ObservableObject {
     @Published private(set) var reconnecting = false
     /// True while a user or automatic connection attempt is in flight.
     @Published private(set) var connecting = false
+    @Published private(set) var lowBatteryAlerts = true
     private var retryPolicy = ReconnectPolicy()
     private var sleeping = false
     private var stopping = false
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var windowObservers: [NSObjectProtocol] = []
     private var lastPoll = Date.distantPast
     private var polling = false
     private(set) var settings: [HeadphoneSetting] = []
@@ -73,7 +76,11 @@ final class HeadphoneModel: ObservableObject {
     private(set) var settingSections: [String] = []
     private(set) var productImage: NSImage?
     private var productImageKey = ""
-    private var timer: Timer?
+    private var wakeTimer: Timer?
+    /// True while the main window or the Menu Bar panel is on screen.
+    private var interfaceVisible = true
+    private var batteryAlerts = BatteryAlertTracker()
+    private var batteryAlertAddress = ""
     var connected: Bool { state["connected"] as? Bool ?? false }
     var mode: String { state["mode"] as? String ?? "" }
     var level: Int { state["ambientLevel"] as? Int ?? 1 }
@@ -138,6 +145,7 @@ final class HeadphoneModel: ObservableObject {
     /// Publishes only real changes so unchanged polls do not re-render the UI.
     private func apply(_ snapshot: [AnyHashable: Any]) {
         if !(snapshot as NSDictionary).isEqual(to: state) { state = snapshot }
+        checkBattery()
         if !dirty {
             if let bands = snapshot["bands"] as? [Int], bands.count == 5, draftBands != bands.map(Double.init) {
                 draftBands = bands.map(Double.init)
@@ -160,21 +168,50 @@ final class HeadphoneModel: ObservableObject {
         workspaceObservers.append(notifications.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.sleeping = false; self.retryPolicy.wake(now: Date()); self.scan()
+                self.sleeping = false; self.retryPolicy.wake(now: Date()); self.scan(); self.scheduleWake()
             }
         })
-        let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        lowBatteryAlerts = UserDefaults.standard.object(forKey: "lowBatteryAlerts") as? Bool ?? true
+        // Window and Menu Bar panel visibility decide how often to poll.
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
+            windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // willClose fires while the window is still visible; check after it closes.
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateInterfaceVisibility() } }
+            })
+        }
+        scheduleWake()
+    }
+    private func updateInterfaceVisibility() {
+        let visible = NSApp.windows.contains { window in
+            window.isVisible && window.occlusionState.contains(.visible)
+                && !window.className.contains("StatusBar") // the Menu Bar icon itself
+        }
+        guard visible != interfaceVisible else { return }
+        interfaceVisible = visible
+        scheduleWake()
+    }
+    /// Arms a single timer for the next due poll or reconnect attempt. Nothing
+    /// is scheduled while idle, busy or polling; their completions call this again.
+    private func scheduleWake() {
+        wakeTimer?.invalidate(); wakeTimer = nil
+        guard !stopping, !sleeping, !busy, !polling,
+              let due = WakeSchedule.next(connected: connected, lastPoll: lastPoll,
+                                          interfaceVisible: interfaceVisible, reconnectAt: retryPolicy.nextAttempt) else { return }
+        let delay = max(0.1, due.timeIntervalSinceNow)
+        let timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
-        timer.tolerance = 0.5
-        self.timer = timer
+        timer.tolerance = min(5, max(0.2, delay * 0.1))
+        wakeTimer = timer
     }
     private func tick() {
+        defer { scheduleWake() }
         guard !stopping, !sleeping, !busy else { return }
         let now = Date()
         if connected {
             // Draft EQ must not stop connection monitoring in the Menu Bar.
-            guard !polling, now.timeIntervalSince(lastPoll) >= 5 else { return }
+            guard !polling, let due = WakeSchedule.next(connected: true, lastPoll: lastPoll, interfaceVisible: interfaceVisible, reconnectAt: nil),
+                  due.timeIntervalSince(now) < 0.5 else { return }
             lastPoll = now
             poll()
         } else if let address = retryPolicy.consumeAttempt(now: now) {
@@ -195,6 +232,7 @@ final class HeadphoneModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.polling = false
+                defer { self.scheduleWake() }
                 guard !self.stopping, !self.sleeping else { return }
                 if let snapshot { self.apply(snapshot) }
                 if let error { self.message = error; self.failed = true }
@@ -212,7 +250,7 @@ final class HeadphoneModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.state = [:]
-                if !self.sleeping { self.retryPolicy.disconnected(now: Date()) }
+                if !self.sleeping { self.retryPolicy.disconnected(now: Date()); self.scheduleWake() }
             }
         }
     }
@@ -220,6 +258,48 @@ final class HeadphoneModel: ObservableObject {
         autoReconnect = enabled
         UserDefaults.standard.set(enabled, forKey: "autoReconnect")
         retryPolicy.setEnabled(enabled, now: Date())
+        scheduleWake()
+    }
+    func setLowBatteryAlerts(_ enabled: Bool) {
+        lowBatteryAlerts = enabled
+        UserDefaults.standard.set(enabled, forKey: "lowBatteryAlerts")
+        batteryAlerts.reset()
+        if enabled { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+        else { checkBattery() }
+    }
+    /// Feeds the latest battery readings to the alert tracker and posts a
+    /// notification when the earbuds, case or headphones fall to 20% or 10%.
+    private func checkBattery() {
+        guard connected, lowBatteryAlerts else { return }
+        if batteryAlertAddress != selectedAddress { batteryAlerts.reset(); batteryAlertAddress = selectedAddress }
+        let name = deviceName
+        if let single = state["batterySingle"] as? Int {
+            if let alert = batteryAlerts.update(part: "Headphones", level: single, charging: state["singleCharging"] as? Bool ?? false) {
+                postBatteryAlert(id: "headphones", title: "\(name) battery low", body: "\(alert.level)% remaining. Charge your headphones soon.")
+            }
+            return
+        }
+        // Earbuds alert on the lower side that is not charging, so one bud in the case does not hide the other.
+        let sides = [("Left", state["batteryLeft"] as? Int, state["leftCharging"] as? Bool ?? false),
+                     ("Right", state["batteryRight"] as? Int, state["rightCharging"] as? Bool ?? false)]
+        let active = sides.filter { !$0.2 && ($0.1 ?? 0) > 0 }
+        let lowest = active.compactMap(\.1).min()
+        if batteryAlerts.update(part: "Earbuds", level: lowest, charging: active.isEmpty && sides.contains { $0.2 }) != nil {
+            let detail = active.compactMap { side in side.1.map { "\(side.0) \($0)%" } }.joined(separator: ", ")
+            postBatteryAlert(id: "earbuds", title: "\(name) battery low", body: "\(detail). Charge your earbuds soon.")
+        }
+        if let alert = batteryAlerts.update(part: "Case", level: state["batteryCase"] as? Int, charging: state["caseCharging"] as? Bool ?? false) {
+            postBatteryAlert(id: "case", title: "Charging case battery low", body: "Case \(alert.level)%. Charge the case soon.")
+        }
+    }
+    private func postBatteryAlert(id: String, title: String, body: String) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title; content.body = body; content.sound = .default
+            // A fixed identifier per part replaces the previous alert instead of stacking.
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "low-battery-" + id, content: content, trigger: nil))
+        }
     }
     func scan() {
         guard !scanning else { return }
@@ -250,6 +330,8 @@ final class HeadphoneModel: ObservableObject {
             guard let self else { return }
             guard !self.stopping else { return }
             self.busy = false; self.reconnecting = false; self.connecting = false
+            defer { self.scheduleWake() }
+            if snapshot != nil { self.lastPoll = Date() }
             if let snapshot { self.apply(snapshot) }
             if let error { self.message = error; self.failed = true }
             else if announce { self.message = self.connected ? "Updated on your headphones." : "Disconnected."; self.failed = false }
@@ -316,8 +398,10 @@ final class HeadphoneModel: ObservableObject {
         if let bass = state["clearBass"] as? Int { draftBass = Double(bass) }
     }
     func shutdown() {
-        stopping = true; retryPolicy.sleep(); timer?.invalidate()
+        stopping = true; retryPolicy.sleep(); wakeTimer?.invalidate()
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        for observer in windowObservers { NotificationCenter.default.removeObserver(observer) }
+        windowObservers.removeAll()
         workspaceObservers.removeAll(); bridge.shutdown()
     }
 }
@@ -655,6 +739,9 @@ struct PhoneView: View {
                 Toggle("Automatically reconnect", isOn: Binding(get: { model.autoReconnect }, set: { model.setAutoReconnect($0) }))
                     .toggleStyle(.switch)
                 hint("Reconnects to the last headphones you used when they come back in range or after the Mac wakes.")
+                Toggle("Low battery alerts", isOn: Binding(get: { model.lowBatteryAlerts }, set: { model.setLowBatteryAlerts($0) }))
+                    .toggleStyle(.switch)
+                hint(model.isEarbuds ? "Notifies you when the earbuds or the charging case fall to 20% and 10%." : "Notifies you when the battery falls to 20% and 10%.")
                 Divider()
                 HStack {
                     Button("Refresh Status") { model.refresh() }
@@ -888,10 +975,11 @@ struct MenuBarPanel: View {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     var model: HeadphoneModel?
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        UNUserNotificationCenter.current().delegate = self
         DispatchQueue.main.async {
             guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" || $0.title == "OpenSound" }) else { return }
             window.contentAspectRatio = NSSize(width: 390, height: 780)
@@ -907,6 +995,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
     func applicationWillTerminate(_ notification: Notification) { model?.shutdown() }
+    /// Show low-battery banners even while OpenSound is the active app.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
 }
 
 @main

@@ -92,7 +92,9 @@ An ACK only means the headphones received the frame. OpenSound reports success a
 
 ## While connected
 
-Every 5 seconds the model asks for battery, noise mode and EQ only. Other settings are read when you connect or press Refresh Status. The worker thread sleeps in its run loop between requests, so an idle connection costs almost no CPU.
+While the window or the Menu Bar panel is on screen, the model asks for battery, noise mode and EQ every 5 seconds; while both are hidden, every 60 seconds. Other settings are read when you connect or press Refresh Status. The model arms a single timer for the next poll or reconnect attempt, and none while there is nothing to do, and the worker thread sleeps in its run loop between requests, so an idle connection costs almost no CPU.
+
+Each battery reading is checked for low levels. The earbuds (the lower side that is not charging), the charging case, or single-battery headphones raise one notification at 20% and another at 10%. Charging, or the level rising back past a threshold, arms that alert again.
 
 ## Automatic reconnect
 

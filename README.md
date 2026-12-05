@@ -34,7 +34,7 @@ The window follows the Mac's light or dark appearance and accent color. Availabl
 
 - **Noise control:** Noise Cancelling, Ambient Sound and Off, with ambient level and Focus on Voice.
 - **Equalizer:** presets the headphones advertise, plus the five-band editor and Clear Bass on supported models.
-- **Battery:** left, right and case levels for earbuds, or a single level for headphones. Charging and low battery are marked.
+- **Battery:** left, right and case levels for earbuds, or a single level for headphones. Charging and low battery are marked, and a notification appears when the earbuds or case fall to 20% and 10%.
 - **Touch controls:** choose the left and right actions together, then apply them as one verified change.
 - **Device settings:** power, playback, voice guidance and other settings appear only when the device advertises them.
 - **Menu Bar panel:** battery, noise control, EQ preset, connect and disconnect without opening the window.

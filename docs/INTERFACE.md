@@ -25,6 +25,8 @@ A change is reported as successful only after the headphones read back the reque
 
 **Connection** shows the device, the **Automatically reconnect** switch, **Refresh Status** and **Disconnect**. Automatic reconnect retries after 2, 5, 10, 20, 30 and then every 60 seconds, pauses while the Mac sleeps, and stops after a manual Disconnect until you connect again. It never resends old noise or EQ settings.
 
+**Low battery alerts** posts a macOS notification when the earbuds or the charging case fall to 20% and again at 10% (for headphones, the single battery). Each threshold alerts once until the battery charges. macOS asks for notification permission the first time; a case level may be missing while the case is closed, and then no case alert can appear.
+
 Further sections appear according to the device's capabilities, such as Audio, Connections, Playback, Power and System. Paired-device names stay hidden until **Show device names** is expanded. Some settings can be temporarily unavailable because of audio or call state.
 
 ### Button and touch controls

@@ -7,6 +7,9 @@
 - Show only the connection controls while disconnected, with connect progress, the failure reason and a Bluetooth Settings shortcut.
 - Replace the Menu Bar menu with a panel that shows live progress, errors, battery, noise control, EQ preset and per-device Connect buttons; the Menu Bar icon reflects the connection.
 - Show "Looking for paired headphones" while devices are still being listed instead of reporting that none are paired.
+- Notify when the earbuds, charging case or headphones fall to 20% and 10%, once per threshold, with a **Low battery alerts** switch in Settings.
+- Poll status every 5 seconds only while the window or Menu Bar panel is on screen, and every 60 seconds otherwise, so idle headphones receive far fewer Bluetooth requests.
+- Replace the 1-second wake-up timer with one timer set for the next poll or reconnect attempt; the app no longer wakes while there is nothing to do.
 - Stop decoding the 1254-pixel logo on every render, reducing idle memory by about 12 MB; builds bundle a 96-pixel copy.
 
 ## 0.4.2
